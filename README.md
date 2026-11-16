@@ -7,6 +7,7 @@
 
 <p align="center">
   <a href="https://arnabsanyal.com/preprint/lazyweights.html"><img src="https://img.shields.io/badge/Project-Page-0057B8.svg" alt="Project page"></a>
+  <a href="#demo"><img src="https://img.shields.io/badge/Demo-Jetson%20videos-FF0000.svg?logo=youtube&logoColor=white" alt="Demo: videos on the Jetsons"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/python-3.12-blue.svg" alt="Python 3.12">
   <img src="https://img.shields.io/badge/PyTorch-2.11-ee4c2c.svg" alt="PyTorch 2.11">
@@ -195,6 +196,24 @@ GPTQ with round-to-nearest at the same grid.
 | | ≤3.5% | 3.422, +1.46 | 3.837, +2.61 | 3.422, +2.78 |
 | SmolLM | ≤1% | 5.162, +0.88 | 5.621, +0.31 | 5.162, +0.57 |
 | | ≤3.5% | 3.934, +3.27 | 4.321, +2.24 | 3.934, +6.14 |
+
+## Demo
+
+LazyWeights against llama.cpp on the two Jetsons, recorded on 2026-11-15 (also on the
+[project page](https://arnabsanyal.com/preprint/lazyweights.html#Demo)). In each race, llama.cpp (in its best format
+within the ≤1% perplexity budget) and LazyWeights answer the same prompt on the same board. Each side ran alone, with
+every piece of its output timestamped; the side-by-side is a replay at the recorded timing. There is no decode unit in
+silicon, so LazyWeights runs the fixed-width twin, whose time the tables use as the unit's. Mistral-7B on the 4 GB Nano
+runs the real Huffman-coded model instead, decoded in software on the GPU and streamed from USB 3.
+
+| | Video | Per token: llama.cpp → LazyWeights |
+|---|---|---|
+| [<img src="https://img.youtube.com/vi/lPSeATBfFnQ/hqdefault.jpg" width="240" alt="Orin Nano Super races">](https://youtu.be/lPSeATBfFnQ) | **Jetson Orin Nano Super races**, real time | SmolLM-1.7B 26 → 17 ms (1.5×) · Phi-3-mini + speculation 36 → 26 ms (1.4×) · Mistral-7B + speculation 82 → 57 ms (1.4×) |
+| [<img src="https://img.youtube.com/vi/sWUIxGq8D_o/hqdefault.jpg" width="240" alt="Jetson Nano races">](https://youtu.be/sWUIxGq8D_o) | **Jetson Nano races** (llama.cpp on the CPU, LazyWeights on the GPU); Mistral at 8× speed | SmolLM-1.7B 302 → 125 ms (2.4×) · Phi-3-mini 534 → 222 ms (2.4×) · Mistral-7B, streamed, 24.8 → 3.5 s (7.1×) |
+| [<img src="https://img.youtube.com/vi/yaphamQBBAo/hqdefault.jpg" width="240" alt="Mistral-7B chats">](https://youtu.be/yaphamQBBAo) | **Mistral-7B chats** over SSH; the Nano part at 4× speed | Orin Nano Super 46–58 ms (twin, speculation) · Nano 3.44 s (coded, streamed) |
+
+The speeds come from these recordings and differ a little from the tables, which average the paper's prompts. The
+chats use the `chat` command of `kernels/llmrt.cu`, which keeps the KV cache between turns and streams each reply.
 
 ## Cite this work
 

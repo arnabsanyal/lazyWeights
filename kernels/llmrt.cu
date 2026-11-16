@@ -2680,6 +2680,10 @@ static void usage() {
           "  graph-check           LLMRT_GRAPHS=1 logits == direct logits, bit for bit, m = 1..8\n"
           "  export-il OUT [padded] copy of the bundle with coded matrices stored interleaved (compact unless padded),\n"
           "                        so they can be streamed (bundles larger than memory)\n"
+          "  chat                  interactive demo: stdin \"<max_new> <id> ...\" appends to a persistent KV cache and\n"
+          "                        streams the reply (greedy; --draft K --drafter lookup: speculation); \"RESET\" clears;\n"
+          "                        --prompt-chunk N feeds the prompt N tokens per pass (0, default: in one call),\n"
+          "                        --prompt-chunk-max T only for prompts of at most T tokens\n"
           "  spec                  stdin lines \"<max_new> <id> ...\": greedy plain vs speculative, one JSON line per\n"
           "                        prompt; --drafter lookup (--ngram N) | self (--skip odd|a-b,...) | model\n"
           "                        (--draft-bundle DIR); --draft K max draft tokens, --tau p early stop\n"
@@ -2748,7 +2752,7 @@ int main(int argc, char** argv) {
     return export_il(dir, argv[3], !(argc > 4 && std::string(argv[4]) == "padded"));
   }
   int ctx = 512, batch = 128, floor_mb = 384, plen = 128, gen = 64, threads = 4, reps = 3, window = 0, draft = 7,
-      ngram = 3;
+      ngram = 3, prompt_chunk = 0, prompt_chunk_max = 0;
   long long budget = -1;
   std::string drafter = "lookup", skip_spec, draft_bundle;
   double tau = 0;
@@ -2762,7 +2766,8 @@ int main(int argc, char** argv) {
     if (k == "--ctx") ctx = v; else if (k == "--batch") batch = v; else if (k == "--budget-mb") budget = v;
     else if (k == "--floor-mb") floor_mb = v; else if (k == "--prompt-len") plen = v; else if (k == "--gen") gen = v;
     else if (k == "--threads") threads = v; else if (k == "--reps") reps = v; else if (k == "--window") window = v;
-    else if (k == "--draft") draft = v; else if (k == "--ngram") ngram = v;
+    else if (k == "--draft") draft = v; else if (k == "--ngram") ngram = v; else if (k == "--prompt-chunk") prompt_chunk = v;
+    else if (k == "--prompt-chunk-max") prompt_chunk_max = v;
     else { usage(); return 2; }
   }
   const double t_open = now_s();
@@ -2801,6 +2806,93 @@ int main(int argc, char** argv) {
       }
       printf("\nSTATS prefill_s=%.3f prompt_tokens=%zu new_tokens=%d gen_s_per_token=%.4f\n", t1 - t0, ids.size(), n,
              n > 1 ? tg / (n - 1) : 0.0);
+      fflush(stdout);
+    }
+  } else if (cmd == "chat") {
+    // Interactive demo: the KV cache persists across turns. stdin lines:
+    //   "<max_new> <id> ..."  append these ids to the conversation, then generate (greedy; with --draft K > 0 and
+    //                         --drafter lookup, prompt-lookup speculation over the whole conversation, same output)
+    //   "RESET"               clear the conversation
+    // stdout: "READY", then per turn the generated ids as they are accepted (space separated, one flush per forward
+    // pass), then "\nSTATS key=value ..." ("FULL" instead if the turn does not fit in --ctx).
+    printf("READY load_s=%.3f ctx=%d\n", load_s, M->Tmax);
+    fflush(stdout);
+    std::vector<int> seq;           // every token in the KV cache, in order
+    int pending = -1;               // last emitted token, not yet in the KV cache
+    std::vector<float> lg((size_t)(draft + 1) * V);
+    std::string line;
+    while (std::getline(std::cin, line)) {
+      if (line.rfind("RESET", 0) == 0) {
+        rt_reset(m); seq.clear(); pending = -1;
+        printf("OK\n"); fflush(stdout);
+        continue;
+      }
+      std::vector<int> v = parse_ids(line);
+      if (v.size() < 2) continue;
+      const int max_new = v[0];
+      std::vector<int> in;
+      if (pending >= 0) in.push_back(pending);
+      in.insert(in.end(), v.begin() + 1, v.end());
+      if (M->pos + (int)in.size() + 2 > M->Tmax) { printf("FULL\n"); fflush(stdout); continue; }
+      pending = -1;
+      const double t0 = now_s();
+      // prompt in pieces of --prompt-chunk tokens (8: the decode / verify kernels, CUDA graphs); 0 = in one call
+      // (--prompt-chunk-max T > 0: only prompts of at most T tokens; longer ones go in one call)
+      const int pc = prompt_chunk > 0 && (prompt_chunk_max <= 0 || (int)in.size() <= prompt_chunk_max) ? prompt_chunk
+                                                                                                  : (int)in.size();
+      bool bad = false;
+      for (int c0 = 0; c0 < (int)in.size() && !bad; c0 += pc)
+        bad = rt_forward(m, in.data() + c0, std::min(pc, (int)in.size() - c0), logits.data(), 0) != 0;
+      if (bad) { printf("ERR\n"); fflush(stdout); continue; }
+      seq.insert(seq.end(), in.begin(), in.end());
+      const double t1 = now_s();
+      int tok = argmax(logits.data(), V), n = 0, passes = 0, drafted = 0, accepted = 0;
+      bool stop = false;
+      while (!stop) {
+        printf("%d ", tok);          // tok: emitted now, not yet in the KV cache
+        ++n;
+        if (is_eos(tok) || n >= max_new || M->pos >= M->Tmax - 1) { pending = tok; fflush(stdout); break; }
+        const int pos0 = M->pos;
+        seq.push_back(tok);
+        const int kmax = std::max(0, std::min(draft, std::min(max_new - n, M->Tmax - 1 - pos0 - 1)));
+        std::vector<int> d;
+        if (kmax > 0 && drafter == "lookup") {   // same prompt-lookup drafter as `spec`
+          const int S = (int)seq.size();
+          for (int g = std::min(ngram, S - 1); g >= 1 && d.empty(); --g)
+            for (int p = S - g - 1; p >= 0; --p) {
+              if (!std::equal(seq.begin() + p, seq.begin() + p + g, seq.end() - g)) continue;
+              for (int i = p + g; i < S && (int)d.size() < kmax; ++i) d.push_back(seq[i]);
+              break;
+            }
+        }
+        if (d.empty()) {             // plain greedy step, exactly as `serve` / `spec` plain
+          rt_forward(m, &tok, 1, logits.data(), 0);
+          ++passes;
+          tok = argmax(logits.data(), V);
+          fflush(stdout);
+          continue;
+        }
+        std::vector<int> x(1, tok);
+        x.insert(x.end(), d.begin(), d.end());
+        rt_forward(m, x.data(), (int)x.size(), lg.data(), 1);
+        ++passes;
+        drafted += (int)d.size();
+        int a = 0;
+        tok = argmax(lg.data(), V);
+        while (a < (int)d.size() && d[a] == tok) {   // d[a] is already in the KV cache
+          printf("%d ", tok);
+          ++n; ++a;
+          seq.push_back(tok);
+          if (is_eos(tok) || n >= max_new) { stop = true; break; }
+          tok = argmax(lg.data() + (size_t)a * V, V);
+        }
+        accepted += a;
+        rt_set_pos(m, pos0 + 1 + a);
+        fflush(stdout);
+      }
+      const double t2 = now_s();
+      printf("\nSTATS prompt_tokens=%zu prefill_s=%.4f new_tokens=%d gen_s=%.4f passes=%d drafted=%d accepted=%d "
+             "kv=%d\n", in.size(), t1 - t0, n, t2 - t1, passes, drafted, accepted, M->pos);
       fflush(stdout);
     }
   } else if (cmd == "bench") {

@@ -1,0 +1,2 @@
+Explain in three sentences why memory bandwidth limits LLM inference on small devices.
+Write a short paragraph about why running language models locally on small devices matters.

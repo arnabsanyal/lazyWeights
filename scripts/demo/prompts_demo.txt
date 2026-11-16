@@ -1,0 +1,3 @@
+Explain in three sentences why memory bandwidth limits LLM inference on small devices.
+Fix the spelling and grammar, and return the full corrected text: "The jetson board are a small computer that run neural network. It have a GPU, and it's memory is shared by the CPU and the GPU, so a models weights has to fit in only four or eight gigabyte."
+Add a docstring to this Python function and return the whole function: def moving_average(xs, k): return [sum(xs[i:i + k]) / k for i in range(len(xs) - k + 1)]

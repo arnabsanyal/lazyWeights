@@ -1,0 +1,2 @@
+In one sentence, what limits LLM speed on a small board like this one?
+Give me one way to fix that, in one sentence.

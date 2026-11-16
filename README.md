@@ -213,7 +213,79 @@ runs the real Huffman-coded model instead, decoded in software on the GPU and st
 | [<img src="https://img.youtube.com/vi/yaphamQBBAo/hqdefault.jpg" width="240" alt="Mistral-7B chats">](https://youtu.be/yaphamQBBAo) | **Mistral-7B chats** over SSH; the Nano part at 4× speed | Orin Nano Super 46–58 ms (twin, speculation) · Nano 3.44 s (coded, streamed) |
 
 The speeds come from these recordings and differ a little from the tables, which average the paper's prompts. The
-chats use the `chat` command of `kernels/llmrt.cu`, which keeps the KV cache between turns and streams each reply.
+video files are also release assets:
+[Orin races](https://github.com/arnabsanyal/lazyWeights/releases/download/v1.0/lazyweights-demo-orin-races.mp4) ·
+[Nano races](https://github.com/arnabsanyal/lazyWeights/releases/download/v1.0/lazyweights-demo-nano-races.mp4) ·
+[Mistral-7B chats](https://github.com/arnabsanyal/lazyWeights/releases/download/v1.0/lazyweights-demo-mistral-chats.mp4)
+(1920 × 1080, 2–3 MB each).
+
+### Recreating the videos
+
+`scripts/demo` records on the boards and renders on a workstation; the recordings behind the videos are in
+`results/demo`, so the last step runs without a Jetson.
+
+- `lwchat.py`: a chat over SSH with the `chat` command of `kernels/llmrt.cu`, which keeps the KV cache between turns
+  and streams each reply. It tokenizes with llama.cpp's `llama-tokenize` and detokenizes with tables from
+  `make_vocab.py` (the Jetsons have no Python tokenizer).
+- `lwrace.py`: llama.cpp (`llama-lookup`, as in the paper's runs) and then LazyWeights on the same prompts, each alone
+  on the board, every piece of text timestamped, saved as JSON; `lwreplay.py` replays it side by side in a terminal.
+- `lwcast.py`: records a scripted chat as an asciicast.
+- `lwrender.py` and `lwcompose.py`: render a race or a cast to MP4, then stitch the MP4s with title cards and draw a
+  thumbnail (Pillow, ffmpeg).
+
+**1. Set up the boards.** Build the chat runtime on each board, a CPU-only `llama-tokenize`, and the token tables;
+copy `scripts/demo` and the tables to each board, and edit the paths in `DEVICES` (top of `lwchat.py`) for your
+binaries and model directories (the twin bundles, the coded Mistral bundle on the Nano, and the baseline GGUFs).
+
+```bash
+nvcc -O3 -std=c++17 -arch=sm_87 --default-stream per-thread -DPHI3RT_MAIN kernels/llmrt.cu -o llmrt_chat -lpthread   # Orin
+nvcc -O3 -std=c++14 -arch=sm_53 -DPHI3RT_MAIN kernels/llmrt.cu -o llmrt_chat -lpthread                               # Nano, CUDA 10.2
+cmake -S $LW_LLAMA_CPP -B build-tok -DGGML_CUDA=OFF -DLLAMA_CURL=OFF && cmake --build build-tok --target llama-tokenize
+python3 scripts/demo/make_vocab.py vocab/                                                  # vocab_<model>.json
+```
+
+**2. Record.** On the Orin Nano Super (`sudo jetson_clocks` first):
+
+```bash
+python3 lwrace.py smollm --no-replay
+python3 lwrace.py phi3 --spec --prompts prompts_demo.txt --max-new 200 --no-replay
+python3 lwrace.py mistral --spec --max-new 160 --no-replay
+python3 lwcast.py -o chat_orin_mistral.cast -- python3 lwchat.py mistral --spec --script chat_mistral.txt
+```
+
+On the Jetson Nano (llama.cpp on the CPU; the Mistral race takes about 10 minutes):
+
+```bash
+python3 lwrace.py smollm --max-new 64 --no-replay
+python3 lwrace.py phi3 --prompts prompts_nano_phi3.txt --max-new 64 --no-replay
+python3 lwrace.py mistral --prompts prompts_nano_mistral.txt --max-new 16 --no-replay
+python3 lwcast.py -o chat_nano_mistral.cast -- python3 lwchat.py mistral --max-new 96 --script chat_mistral_nano.txt
+```
+
+**3. Render** (workstation, from the recordings above or those in `results/demo`):
+
+```bash
+cd results/demo
+for f in race_*.json; do python3 ../../scripts/demo/lwrender.py $f; done
+python3 ../../scripts/demo/lwrender.py race_nano_mistral_1.json --speed 8
+python3 ../../scripts/demo/lwrender.py --cast chat_orin_mistral.cast \
+  --caption "Fixed-width twin: the paper's stand-in for the decode unit (no ASIC yet). Messages typed by a script; replies and timings live from the board."
+python3 ../../scripts/demo/lwrender.py --cast chat_nano_mistral.cast --speed 4 \
+  --caption "Mistral-7B on a 4 GB Jetson Nano: the Huffman-coded model, decoded in software and streamed from USB."
+C=../../scripts/demo/lwcompose.py
+python3 $C -o lw_orin_races.mp4 --title "LazyWeights vs llama.cpp on the Jetson Orin Nano Super" \
+  --thumb-title "LazyWeights vs llama.cpp" --thumb-sub "Jetson Orin Nano Super (8 GB)  ·  same prompt, same quality budget" \
+  race_orin_smollm_1.mp4 race_orin_phi3_1_spec.mp4 race_orin_mistral_1_spec.mp4
+python3 $C -o lw_nano_races.mp4 --title "LazyWeights vs llama.cpp on the Jetson Nano (4 GB)" \
+  --thumb-title "LazyWeights vs llama.cpp" --thumb-sub "Jetson Nano (4 GB)  ·  same prompt, same quality budget" \
+  race_nano_smollm_1.mp4 race_nano_phi3_1.mp4 race_nano_mistral_1.mp4@8
+python3 $C -o lw_chats.mp4 --title "Chatting with Mistral-7B on Jetson, with LazyWeights" \
+  --thumb-title "Chatting with Mistral-7B on Jetson" --thumb-sub "LazyWeights  ·  scripted messages, live replies from the board" \
+  chat_orin_mistral.mp4 chat_nano_mistral.mp4@4
+```
+
+The Nano videos were recorded with the paper's Nano build of the runtime plus the `chat` command; the `llmrt.cu`
+build above gives the same speed there (SmolLM: 123 ms/token in both).
 
 ## Cite this work
 

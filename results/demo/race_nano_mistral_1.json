@@ -1,0 +1,209 @@
+{
+ "device": "Jetson Nano (4 GB, MAXN)",
+ "model": "Mistral-7B-Instruct-v0.2",
+ "point": "1",
+ "mode": "greedy",
+ "left": {
+  "title": "llama.cpp  Q5_K_M",
+  "bw": 5.668,
+  "sub": "llama.cpp (CPU, 4 threads)"
+ },
+ "right": {
+  "title": "LazyWeights",
+  "bw": 3.886,
+  "sub": "Huffman-coded, software decode on the GPU, streamed from USB (2560 MB resident)"
+ },
+ "runs": [
+  {
+   "user": "In one sentence, what limits LLM speed on a small board like this one?",
+   "left": {
+    "chunks": [
+     [
+      69.696,
+      "The",
+      1
+     ],
+     [
+      99.6916,
+      " limited",
+      1
+     ],
+     [
+      130.578,
+      " LL",
+      1
+     ],
+     [
+      162.5918,
+      "M",
+      1
+     ],
+     [
+      194.2473,
+      " (",
+      1
+     ],
+     [
+      225.7951,
+      "Large",
+      1
+     ],
+     [
+      258.0543,
+      "-",
+      1
+     ],
+     [
+      290.0195,
+      "Scale",
+      1
+     ],
+     [
+      321.8182,
+      " Language",
+      1
+     ],
+     [
+      349.4276,
+      " Model",
+      1
+     ],
+     [
+      365.7472,
+      ")",
+      1
+     ],
+     [
+      392.0079,
+      " speed",
+      1
+     ],
+     [
+      407.5754,
+      " on",
+      1
+     ],
+     [
+      432.5714,
+      " a",
+      1
+     ],
+     [
+      448.7075,
+      " small",
+      1
+     ],
+     [
+      474.0999,
+      " board",
+      1
+     ],
+     [
+      490.4074,
+      " is",
+      1
+     ]
+    ],
+    "stats": {
+     "new_tokens": 17,
+     "gen_s": 420.768,
+     "prefill_s": 69.67855,
+     "prompt_tokens": 25,
+     "n_drafted": 0,
+     "n_accept": 0
+    },
+    "total_s": 490.4074
+   },
+   "right": {
+    "chunks": [
+     [
+      17.496,
+      "The",
+      1
+     ],
+     [
+      20.9103,
+      " limits",
+      1
+     ],
+     [
+      24.3901,
+      " of",
+      1
+     ],
+     [
+      27.8788,
+      " LL",
+      1
+     ],
+     [
+      31.3638,
+      "M",
+      1
+     ],
+     [
+      34.8455,
+      " (",
+      1
+     ],
+     [
+      38.3328,
+      "Large",
+      1
+     ],
+     [
+      41.8217,
+      "-",
+      1
+     ],
+     [
+      45.3117,
+      "Scale",
+      1
+     ],
+     [
+      48.8054,
+      " Language",
+      1
+     ],
+     [
+      52.2912,
+      " Model",
+      1
+     ],
+     [
+      55.7298,
+      ")",
+      1
+     ],
+     [
+      59.2128,
+      " speed",
+      1
+     ],
+     [
+      62.6943,
+      " on",
+      1
+     ],
+     [
+      66.1733,
+      " a small",
+      2
+     ]
+    ],
+    "stats": {
+     "prompt_tokens": 25.0,
+     "prefill_s": 13.9406,
+     "new_tokens": 16.0,
+     "gen_s": 52.2115,
+     "passes": 15.0,
+     "drafted": 0.0,
+     "accepted": 0.0,
+     "kv": 40.0
+    },
+    "total_s": 66.1733
+   }
+  }
+ ]
+}

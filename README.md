@@ -8,6 +8,7 @@
 <p align="center">
   <a href="https://arnabsanyal.com/preprint/lazyweights.html"><img src="https://img.shields.io/badge/Project-Page-0057B8.svg" alt="Project page"></a>
   <a href="#demo"><img src="https://img.shields.io/badge/Demo-Jetson%20videos-FF0000.svg?logo=youtube&logoColor=white" alt="Demo: videos on the Jetsons"></a>
+  <a href="https://arnabsanyal.com/preprint/lazyweights.html#Slides"><img src="https://img.shields.io/badge/Slides-talk%20deck-7C3AED.svg" alt="Slides"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
   <img src="https://img.shields.io/badge/python-3.12-blue.svg" alt="Python 3.12">
   <img src="https://img.shields.io/badge/PyTorch-2.11-ee4c2c.svg" alt="PyTorch 2.11">
